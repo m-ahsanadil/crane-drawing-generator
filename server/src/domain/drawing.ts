@@ -16,6 +16,9 @@ export interface DrawingInput {
   saved?: { id: number; version: number };
 }
 
+/** File name for a downloaded saved drawing, e.g. "design-3-v2.svg". */
+export const drawingFileName = (id: number, version: number) => `design-${id}-v${version}.svg`;
+
 const W = 1600;
 const H = 1000;
 const FONT = "Arial, Helvetica, sans-serif";

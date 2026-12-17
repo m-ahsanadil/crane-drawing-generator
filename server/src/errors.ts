@@ -63,3 +63,10 @@ export function versionConflict(id: number, currentVersion: number): ApiError {
     `Design ${id} was changed by someone else (now version ${currentVersion}). Reload it and apply your edit again.`,
   );
 }
+
+/** Request bodies are small JSON documents; anything bigger is rejected early. */
+export const BODY_LIMIT_BYTES = 16 * 1024;
+
+export function payloadTooLarge(): ApiError {
+  return new ApiError(413, "PAYLOAD_TOO_LARGE", `Request body exceeds ${BODY_LIMIT_BYTES} bytes`);
+}

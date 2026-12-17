@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { CRANE_OPTIONS, deriveGeometry } from "../domain/crane.ts";
-import { renderDrawing } from "../domain/drawing.ts";
+import { drawingFileName, renderDrawing } from "../domain/drawing.ts";
 import type { DesignRepository, StoredDesign } from "../db/designs.ts";
 import { designNotFound, parseOrThrow, versionConflict } from "../errors.ts";
 import { createBody, encodeCursor, idParams, listQuery, previewBody, updateBody } from "../requests.ts";
@@ -56,7 +56,7 @@ export function registerDesignRoutes(app: FastifyInstance, repo: DesignRepositor
     });
     return reply
       .type("image/svg+xml; charset=utf-8")
-      .header("content-disposition", `attachment; filename="design-${d.id}-v${d.version}.svg"`)
+      .header("content-disposition", `attachment; filename="${drawingFileName(d.id, d.version)}"`)
       .header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'")
       .send(svg);
   });

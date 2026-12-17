@@ -1,7 +1,7 @@
 import Fastify, { type FastifyError, type FastifyServerOptions } from "fastify";
 import { openDatabase } from "./db/db.ts";
 import { DesignRepository } from "./db/designs.ts";
-import { ApiError, type ErrorBody, type ErrorCode } from "./errors.ts";
+import { ApiError, BODY_LIMIT_BYTES, payloadTooLarge, type ErrorBody, type ErrorCode } from "./errors.ts";
 import { registerDesignRoutes } from "./routes/designs.ts";
 
 export interface AppOptions {
@@ -15,16 +15,13 @@ export interface AppOptions {
   logger?: FastifyServerOptions["logger"];
 }
 
-/** Request bodies are small JSON documents; anything bigger is rejected early. */
-const BODY_LIMIT_BYTES = 16 * 1024;
-
 /** Maps framework-level 4xx errors (bad JSON, size, media type) to stable codes. */
 function codeForClientError(status: number): { code: ErrorCode; message: string } {
   switch (status) {
     case 400:
       return { code: "MALFORMED_REQUEST", message: "Request body is not valid JSON" };
     case 413:
-      return { code: "PAYLOAD_TOO_LARGE", message: `Request body exceeds ${BODY_LIMIT_BYTES} bytes` };
+      return { code: "PAYLOAD_TOO_LARGE", message: payloadTooLarge().message };
     case 415:
       return { code: "UNSUPPORTED_MEDIA_TYPE", message: "Send the request body as application/json" };
     default:
