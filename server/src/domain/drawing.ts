@@ -30,7 +30,8 @@ const esc = (s: string) =>
     .toWellFormed()
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
+// PURE: lets a bundle that only needs drawingFileName (the normal web build) drop this.
+const graphemes = /* @__PURE__ */ new Intl.Segmenter("en", { granularity: "grapheme" });
 /**
  * Cuts by user-visible characters (graphemes), never inside one: slicing UTF-16 units
  * split emoji into a lone surrogate, which then showed as U+FFFD.

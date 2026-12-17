@@ -1,8 +1,19 @@
-// Type-only imports: erased at build time, so no server code reaches the browser bundle.
+// Type-only imports are erased at build time. The normal bundle takes one tiny pure helper
+// (drawingFileName) from the server; the demo build (VITE_DEMO_MODE=true) runs its domain code.
 import type { CraneGeometry, CraneParams } from "../../server/src/domain/crane.ts";
 import type { ErrorBody, ErrorDetail } from "../../server/src/errors.ts";
+import { drawingFileName } from "../../server/src/domain/drawing.ts";
+import { ApiRequestError } from "./apiError.ts";
+
+/**
+ * Build-time switch for the static public demo. Vite replaces the value while building, so in
+ * a normal build the demo branch below is dead code and the demo module (with zod and the
+ * server's domain code) is never bundled. A static import would keep their module-level code.
+ */
+export const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
 
 export type { CraneGeometry, CraneParams, ErrorDetail };
+export { ApiRequestError };
 
 export interface Design {
   id: number;
@@ -24,20 +35,6 @@ export interface CraneOptions {
     liftingHeightMm: { min: number };
   };
   hookTopBelowRailMm: number;
-}
-
-/** Any failed request. `code` is the server's stable error code, or NETWORK_ERROR. */
-export class ApiRequestError extends Error {
-  readonly status: number;
-  readonly code: string;
-  readonly details: ErrorDetail[];
-
-  constructor(status: number, code: string, message: string, details: ErrorDetail[] = []) {
-    super(message);
-    this.status = status;
-    this.code = code;
-    this.details = details;
-  }
 }
 
 async function request<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
@@ -68,7 +65,7 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
   return data as T;
 }
 
-export const api = {
+const httpApi = {
   options: () => request<CraneOptions>("GET", "/api/crane-options"),
   list: (cursor?: string) =>
     request<{ items: DesignSummary[]; nextCursor: string | null }>(
@@ -82,4 +79,10 @@ export const api = {
   preview: (params: CraneParams, signal: AbortSignal) =>
     request<{ geometry: CraneGeometry; svg: string }>("POST", "/api/preview", { params }, signal),
   drawingUrl: (id: number) => `/api/designs/${id}/drawing.svg`,
+  // Same name the server's Content-Disposition header gives; the demo has only this attribute.
+  drawingFileName,
 };
+
+export type Api = typeof httpApi;
+
+export const api: Api = DEMO_MODE ? (await import("./demoApi.ts")).createDemoApi() : httpApi;
