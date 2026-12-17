@@ -8,6 +8,32 @@ The drawing is a sketch for early discussion. It is **not** a structural design:
 values marked `*` are estimates scaled from one reference drawing (see
 [Where the numbers come from](#where-the-numbers-come-from)).
 
+## Live demo
+
+The public demo is a **static build of the web app with no server**. It is
+built with `VITE_DEMO_MODE=true` (see `vercel.json`) and differs from the full
+app in where the work happens:
+
+| | Full local app (`npm run dev`) | Browser demo (`VITE_DEMO_MODE=true`) |
+|---|---|---|
+| Validation, geometry, drawing | Server (`/api/...`) | The same server modules, bundled and run in the browser |
+| Saved designs | SQLite file on your machine | `localStorage` in this browser only |
+| Network requests to `/api` | Yes | None |
+
+The demo does not reimplement anything: `web/src/demoApi.ts` imports the
+server's schemas (`server/src/requests.ts`, `server/src/domain/crane.ts`),
+geometry and drawing code, so the same inputs give the same drawing and the
+same error messages. In the full app the server stays the single source of
+truth; the demo only moves that same code into the page. A banner in the demo
+says that drawings are computed in the browser and designs stay on the device.
+
+Build and serve the demo locally:
+
+```bash
+VITE_DEMO_MODE=true npm run build      # PowerShell: $env:VITE_DEMO_MODE="true"; npm run build
+npm exec --workspace web -- vite preview
+```
+
 ## Run it
 
 Requires **Node.js 24** or newer (the server uses Node's built-in `node:sqlite`
@@ -46,7 +72,8 @@ Optional environment variables:
 
 All lengths are whole millimetres, as on the reference drawing. The server is
 the only place these rules live (`server/src/domain/crane.ts`); the UI reads them
-from `GET /api/crane-options`.
+from `GET /api/crane-options`. The browser demo bundles that same file instead
+of calling the API, so the rules still exist only once.
 
 ## What the drawing shows
 
@@ -124,7 +151,7 @@ their work. The version check and the write are one SQL statement.
 | API | Fastify 5 | Small; built-in request injection for tests, central error handler and logging |
 | Validation | Zod 4 | One schema per input, with clear field-level errors |
 | Database | SQLite via `node:sqlite` | Allowed by the brief, a single file, no extra package |
-| Drawing | SVG built as a string on the server | A pure function that is easy to test; the browser only displays it |
+| Drawing | SVG built as a string on the server | A pure function that is easy to test; the browser only displays it (the demo build runs the same function in the browser) |
 | UI | React 19 + Vite 8 | Quick to build a form, list and preview |
 | Tests | `node:test` | Built into Node; no extra test framework |
 
@@ -138,9 +165,15 @@ Runtime dependencies: `fastify`, `zod`, `react`, `react-dom`.
 - All scaling comes from **one** reference drawing; see the table above.
 - No structural, deflection, wheel load or cost calculation.
 - Single user, no login. It is meant for a local machine, not a server.
+- Browser demo: saved designs live in this browser's `localStorage`. They are
+  not synced, are lost when site data is cleared, and two tabs saving the same
+  design at the same instant are not coordinated (the version check runs per
+  tab). Stored data that cannot be read is reported, never overwritten. The
+  demo was checked in Chromium only; it needs a browser with `Intl.Segmenter`
+  and `String.prototype.isWellFormed` (for example Firefox 125+, Safari 16.4+).
 - Emoji built with a zero-width joiner (for example family emoji) are refused in
   design names, because the joiner is an invisible character. Single emoji work.
-- No delete endpoint, and create is not idempotent: a retry after a lost
+- No delete endpoint (and no delete in the browser demo), and create is not idempotent: a retry after a lost
   response can create a duplicate.
 - The list has no total count. Paging uses a cursor on (updated_at, id), so
   each page is one index read and costs the same at any depth (measured about
