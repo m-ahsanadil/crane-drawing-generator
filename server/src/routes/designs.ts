@@ -1,45 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { CAPACITIES_KG, craneParamsSchema, deriveGeometry, LIMITS, REFERENCE } from "../domain/crane.ts";
+import { CAPACITIES_KG, deriveGeometry, LIMITS, REFERENCE } from "../domain/crane.ts";
 import { renderDrawing } from "../domain/drawing.ts";
 import type { DesignRepository, ListCursor, StoredDesign } from "../db/designs.ts";
 import { ApiError, parseOrThrow } from "../errors.ts";
+import { createBody, idParams, previewBody, updateBody } from "../requests.ts";
 
-/**
- * Hangul fillers and the braille blank are classed as letters/symbols but draw nothing.
- * Written as escapes on purpose: raw invisible characters in source cannot be reviewed.
- */
-const BLANK_LOOKING = /[ᅟᅠㅤﾠ⠀]/gu;
-const hasVisibleCharacter = (s: string) => /[\p{L}\p{N}\p{P}\p{S}]/u.test(s.replace(BLANK_LOOKING, ""));
-
-const nameSchema = z
-  .string({ error: (iss) => (iss.input == null ? "Name is required" : "Name must be text") })
-  .trim()
-  .min(1, { error: "Name is required" })
-  .max(100, { error: "Name must be at most 100 characters" })
-  // Cc: control characters break SQLite length() and XML. Lone surrogates get silently replaced on storage.
-  // Cf/Zl/Zp/noncharacters: invisible or direction-changing characters allow look-alike names
-  // (a bidi override shows "exe.gnp" as "png.exe"). Trade-off: emoji joined with ZWJ are refused too.
-  .refine((s) => s.isWellFormed() && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Noncharacter_Code_Point}]/u.test(s), {
-    error: "Name contains control, invisible or invalid Unicode characters",
-  })
-  // A name made only of combining marks, fillers or blanks looks empty, so it counts as missing.
-  .refine(hasVisibleCharacter, { error: "Name is required" });
-
-const createBody = z.strictObject({ name: nameSchema, params: craneParamsSchema });
-const updateBody = z.strictObject({
-  name: nameSchema,
-  params: craneParamsSchema,
-  version: z
-    .int({ error: (iss) => (iss.input == null ? "Version is required" : "Version must be a whole number") })
-    .min(1, { error: "Version must be at least 1" }),
-});
-const previewBody = z.strictObject({ params: craneParamsSchema });
-
-// Path and query values arrive as strings. 15 digits keeps ids inside Number.MAX_SAFE_INTEGER.
-const idParams = z.object({
-  id: z.string().regex(/^[1-9][0-9]{0,14}$/, { error: "Design id must be a positive whole number" }).transform(Number),
-});
 const limitParam = z
   .string()
   // No leading zeros, the same rule as ids.
