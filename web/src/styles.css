@@ -95,6 +95,18 @@ header p {
   color: var(--muted);
 }
 
+/* Static notice (no motion): tells visitors where their data lives in the public demo. */
+header p.demo-banner {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--accent);
+  border-left-width: 5px;
+  border-radius: 6px;
+  background: #eef3fd;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
 aside {
   grid-area: aside;
 }

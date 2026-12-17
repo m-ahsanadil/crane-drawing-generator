@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { api, ApiRequestError, type CraneOptions, type CraneParams, type DesignSummary } from "./api.ts";
+import { api, ApiRequestError, DEMO_MODE, type CraneOptions, type CraneParams, type DesignSummary } from "./api.ts";
 
 type ParamKey = keyof CraneParams;
 type FormValues = { name: string } & Record<ParamKey, string>;
@@ -308,6 +308,11 @@ export function App() {
       <header>
         <h1>Crane Drawing Generator</h1>
         <p>Single-girder overhead crane. Values marked * on the drawing are estimates. Not for construction.</p>
+        {DEMO_MODE && (
+          <p className="demo-banner">
+            Browser demo: drawings are computed in your browser and saved designs stay on this device.
+          </p>
+        )}
       </header>
 
       {/* DOM order = visual order at every width (form, drawing, then the list), so Tab follows what the eye sees. */}
@@ -363,7 +368,7 @@ export function App() {
               {busy ? "Saving…" : saved ? "Save changes" : "Save design"}
             </button>
             {saved && !dirty && (
-              <a className="button" href={api.drawingUrl(saved.id)} download>
+              <a className="button" href={api.drawingUrl(saved.id)} download={api.drawingFileName(saved.id, saved.version)}>
                 Download SVG
               </a>
             )}
