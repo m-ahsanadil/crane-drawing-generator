@@ -1,62 +1,21 @@
 import type { FastifyInstance } from "fastify";
-import { z } from "zod";
-import { CAPACITIES_KG, deriveGeometry, LIMITS, REFERENCE } from "../domain/crane.ts";
+import { CRANE_OPTIONS, deriveGeometry } from "../domain/crane.ts";
 import { renderDrawing } from "../domain/drawing.ts";
-import type { DesignRepository, ListCursor, StoredDesign } from "../db/designs.ts";
-import { ApiError, parseOrThrow } from "../errors.ts";
-import { createBody, idParams, previewBody, updateBody } from "../requests.ts";
-
-const limitParam = z
-  .string()
-  // No leading zeros, the same rule as ids.
-  .regex(/^[1-9][0-9]{0,2}$/, { error: "limit must be a whole number from 1 to 100" })
-  .transform(Number)
-  .pipe(z.int().min(1, { error: "limit must be at least 1" }).max(100, { error: "limit must be at most 100" }));
-
-/** Cursor = base64url("<updatedAt ISO>|<id>"). Opaque to clients; strictly checked here. */
-const CURSOR_BODY = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)\|([1-9][0-9]{0,14})$/;
-
-export function encodeCursor(c: ListCursor): string {
-  return Buffer.from(`${c.updatedAt}|${c.id}`).toString("base64url");
-}
-
-function decodeCursor(raw: string): ListCursor | undefined {
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(raw)) return undefined;
-  const m = CURSOR_BODY.exec(Buffer.from(raw, "base64url").toString("utf8"));
-  if (!m) return undefined;
-  const [, updatedAt, id] = m as unknown as [string, string, string];
-  // Rejects impossible dates like month 13 that still match the pattern.
-  const t = Date.parse(updatedAt);
-  if (Number.isNaN(t) || new Date(t).toISOString() !== updatedAt) return undefined;
-  return { updatedAt, id: Number(id) };
-}
-
-const cursorParam = z
-  .string()
-  .refine((s) => decodeCursor(s) !== undefined, { error: "cursor is not valid; use nextCursor from a previous page" })
-  .transform((s) => decodeCursor(s) as ListCursor);
-
-// Strict: a removed or misspelled parameter (e.g. the old "offset") fails loudly instead of being ignored.
-const listQuery = z.strictObject({
-  limit: limitParam.optional(),
-  cursor: cursorParam.optional(),
-});
+import type { DesignRepository, StoredDesign } from "../db/designs.ts";
+import { designNotFound, parseOrThrow, versionConflict } from "../errors.ts";
+import { createBody, encodeCursor, idParams, listQuery, previewBody, updateBody } from "../requests.ts";
 
 function withGeometry(d: StoredDesign) {
   return { ...d, geometry: deriveGeometry(d.params) };
 }
 
 function notFound(id: number): never {
-  throw new ApiError(404, "DESIGN_NOT_FOUND", `Design ${id} does not exist`);
+  throw designNotFound(id);
 }
 
 export function registerDesignRoutes(app: FastifyInstance, repo: DesignRepository) {
   // The UI reads its hints from here so the limits live only in domain/crane.ts.
-  app.get("/api/crane-options", async () => ({
-    capacitiesKg: CAPACITIES_KG,
-    limits: LIMITS,
-    hookTopBelowRailMm: REFERENCE.hookTopBelowRailMm,
-  }));
+  app.get("/api/crane-options", async () => CRANE_OPTIONS);
 
   app.get("/api/designs", async (req) => {
     const q = parseOrThrow(listQuery, req.query);
@@ -81,11 +40,7 @@ export function registerDesignRoutes(app: FastifyInstance, repo: DesignRepositor
     const result = repo.update(id, body.version, body.name, body.params);
     if (result.kind === "not_found") notFound(id);
     if (result.kind === "conflict") {
-      throw new ApiError(
-        409,
-        "VERSION_CONFLICT",
-        `Design ${id} was changed by someone else (now version ${result.currentVersion}). Reload it and apply your edit again.`,
-      );
+      throw versionConflict(id, result.currentVersion);
     }
     return withGeometry(result.design);
   });

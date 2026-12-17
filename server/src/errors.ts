@@ -51,3 +51,15 @@ export function parseOrThrow<S extends z.ZodType>(schema: S, input: unknown, pre
   }
   throw new ApiError(400, "VALIDATION_FAILED", "Request validation failed", details);
 }
+
+export function designNotFound(id: number): ApiError {
+  return new ApiError(404, "DESIGN_NOT_FOUND", `Design ${id} does not exist`);
+}
+
+export function versionConflict(id: number, currentVersion: number): ApiError {
+  return new ApiError(
+    409,
+    "VERSION_CONFLICT",
+    `Design ${id} was changed by someone else (now version ${currentVersion}). Reload it and apply your edit again.`,
+  );
+}

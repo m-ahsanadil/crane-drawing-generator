@@ -48,6 +48,13 @@ export const REFERENCE = {
   minTopClearanceMm: 200,
 } as const;
 
+/** What the UI needs for its hints (GET /api/crane-options), so the limits live only in this file. */
+export const CRANE_OPTIONS = {
+  capacitiesKg: CAPACITIES_KG,
+  limits: LIMITS,
+  hookTopBelowRailMm: REFERENCE.hookTopBelowRailMm,
+} as const;
+
 const mm = (field: string, min: number, max?: number) => {
   const range = max === undefined ? `at least ${min}` : `between ${min} and ${max}`;
   const message = `${field} must be a whole number of millimetres ${range}`;

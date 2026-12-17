@@ -42,3 +42,53 @@ export const previewBody = z.strictObject({ params: craneParamsSchema });
 export const idParams = z.object({
   id: z.string().regex(/^[1-9][0-9]{0,14}$/, { error: "Design id must be a positive whole number" }).transform(Number),
 });
+
+const limitParam = z
+  .string()
+  // No leading zeros, the same rule as ids.
+  .regex(/^[1-9][0-9]{0,2}$/, { error: "limit must be a whole number from 1 to 100" })
+  .transform(Number)
+  .pipe(z.int().min(1, { error: "limit must be at least 1" }).max(100, { error: "limit must be at most 100" }));
+
+/** Cursor = base64url("<updatedAt ISO>|<id>"). Opaque to clients; strictly checked here. */
+const CURSOR_BODY = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)\|([1-9][0-9]{0,14})$/;
+
+/** Position after the last row of a page; the same shape as ListCursor in db/designs.ts. */
+export interface CursorPosition {
+  updatedAt: string;
+  id: number;
+}
+
+// btoa/atob instead of Buffer so this module also runs in the browser. The cursor text is ASCII only.
+export function encodeCursor(c: CursorPosition): string {
+  return btoa(`${c.updatedAt}|${c.id}`).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function decodeCursor(raw: string): CursorPosition | undefined {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(raw)) return undefined;
+  let text: string;
+  try {
+    // atob accepts missing padding and throws on a length no base64 text can have.
+    text = atob(raw.replace(/-/g, "+").replace(/_/g, "/"));
+  } catch {
+    return undefined;
+  }
+  const m = CURSOR_BODY.exec(text);
+  if (!m) return undefined;
+  const [, updatedAt, id] = m as unknown as [string, string, string];
+  // Rejects impossible dates like month 13 that still match the pattern.
+  const t = Date.parse(updatedAt);
+  if (Number.isNaN(t) || new Date(t).toISOString() !== updatedAt) return undefined;
+  return { updatedAt, id: Number(id) };
+}
+
+const cursorParam = z
+  .string()
+  .refine((s) => decodeCursor(s) !== undefined, { error: "cursor is not valid; use nextCursor from a previous page" })
+  .transform((s) => decodeCursor(s) as CursorPosition);
+
+// Strict: a removed or misspelled parameter (e.g. the old "offset") fails loudly instead of being ignored.
+export const listQuery = z.strictObject({
+  limit: limitParam.optional(),
+  cursor: cursorParam.optional(),
+});

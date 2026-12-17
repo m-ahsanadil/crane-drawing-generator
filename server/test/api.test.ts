@@ -129,6 +129,21 @@ test("list rejects bad paging values, malformed cursors and unknown query keys",
   }
 });
 
+test("cursors are plain base64url and a cursor with a stray extra character is refused", async () => {
+  for (const n of ["A", "B"]) await create(n);
+  const first = (await app.inject({ method: "GET", url: "/api/designs?limit=1" })).json();
+  const decoded = Buffer.from(first.nextCursor, "base64url").toString("utf8");
+  assert.match(decoded, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\|2$/);
+  assert.equal(first.nextCursor, Buffer.from(decoded).toString("base64url"));
+  // 27 bytes encode to exactly 36 characters, so the cursor itself is valid. A base64 text of
+  // length 4n+1 cannot exist; the extra character must be refused, not silently dropped.
+  const valid = Buffer.from("2026-11-25T00:00:00.000Z|12").toString("base64url");
+  assert.equal((await app.inject({ method: "GET", url: `/api/designs?cursor=${valid}` })).statusCode, 200);
+  const res = await app.inject({ method: "GET", url: `/api/designs?cursor=${valid}A` });
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.json().error.code, "VALIDATION_FAILED");
+});
+
 test("get reopens a saved design", async () => {
   await create();
   const res = await app.inject({ method: "GET", url: "/api/designs/1" });
