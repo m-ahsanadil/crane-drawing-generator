@@ -10,6 +10,8 @@ values marked `*` are estimates scaled from one reference drawing (see
 
 ## Live demo
 
+Try it: https://crane-drawing-generator.vercel.app
+
 The public demo is a **static build of the web app with no server**. It is
 built with `VITE_DEMO_MODE=true` (see `vercel.json`) and differs from the full
 app in where the work happens:
